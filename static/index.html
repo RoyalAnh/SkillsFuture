@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SkillsFuture Graph Explorer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;700&display=swap');
+
+  :root {
+    --bg: #0a0e17;
+    --surface: #111827;
+    --border: #1e2d45;
+    --accent: #00d4ff;
+    --accent2: #7c3aed;
+    --accent3: #10b981;
+    --warn: #f59e0b;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --node-sector: #7c3aed;
+    --node-track: #2563eb;
+    --node-skill: #00d4ff;
+    --node-role: #10b981;
+    --node-course: #f59e0b;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+  /* Header */
+  header {
+    display: flex; align-items: center; gap: 16px;
+    padding: 12px 24px; border-bottom: 1px solid var(--border);
+    background: rgba(17,24,39,0.95); backdrop-filter: blur(10px);
+    z-index: 100; flex-shrink: 0;
+  }
+  header h1 { font-family: 'Space Mono', monospace; font-size: 14px; color: var(--accent); letter-spacing: 2px; text-transform: uppercase; }
+  .stats-bar { display: flex; gap: 20px; margin-left: auto; }
+  .stat { text-align: center; }
+  .stat-val { font-family: 'Space Mono', monospace; font-size: 18px; font-weight: 700; color: var(--accent); }
+  .stat-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+  /* Layout */
+  .main { display: flex; flex: 1; overflow: hidden; }
+
+  /* Sidebar */
+  .sidebar {
+    width: 360px; flex-shrink: 0; border-right: 1px solid var(--border);
+    background: var(--surface); display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .tabs { display: flex; border-bottom: 1px solid var(--border); }
+  .tab {
+    flex: 1; padding: 12px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px;
+    text-align: center; cursor: pointer; color: var(--muted); transition: all .2s;
+    font-family: 'Space Mono', monospace; border: none; background: none;
+  }
+  .tab.active { color: var(--accent); border-bottom: 2px solid var(--accent); }
+  .tab:hover { color: var(--text); }
+
+  .panel { display: none; flex: 1; flex-direction: column; overflow: hidden; padding: 16px; }
+  .panel.active { display: flex; }
+
+  /* Form elements */
+  label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; display: block; }
+  select, input[type="text"] {
+    width: 100%; padding: 8px 12px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); border-radius: 6px; font-size: 13px; font-family: inherit;
+    outline: none; transition: border .2s;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+  .field { margin-bottom: 14px; }
+
+  .skill-select-grid { display: flex; flex-wrap: wrap; gap: 6px; max-height: 160px; overflow-y: auto; }
+  .skill-chip {
+    padding: 4px 10px; border: 1px solid var(--border); border-radius: 20px;
+    font-size: 11px; cursor: pointer; transition: all .15s; user-select: none; color: var(--muted);
+  }
+  .skill-chip.selected { border-color: var(--accent); color: var(--accent); background: rgba(0,212,255,.08); }
+
+  .btn {
+    padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer;
+    font-family: 'Space Mono', monospace; font-size: 12px; letter-spacing: 1px;
+    transition: all .2s; text-transform: uppercase;
+  }
+  .btn-primary { background: var(--accent); color: var(--bg); }
+  .btn-primary:hover { background: #33ddff; }
+  .btn-secondary { background: var(--border); color: var(--text); }
+  .btn-row { display: flex; gap: 8px; margin-top: 12px; }
+
+  /* Results */
+  .results { flex: 1; overflow-y: auto; margin-top: 12px; }
+  .result-card {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px; margin-bottom: 8px; transition: border .2s;
+  }
+  .result-card:hover { border-color: var(--border); }
+  .result-title { font-size: 12px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  .result-sub { font-size: 11px; color: var(--muted); }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 10px;
+    font-family: 'Space Mono', monospace; margin-right: 4px;
+  }
+  .badge-core { background: rgba(124,58,237,.2); color: #a78bfa; border: 1px solid #7c3aed; }
+  .badge-supp { background: rgba(100,116,139,.1); color: var(--muted); border: 1px solid var(--border); }
+  .badge-found { background: rgba(16,185,129,.1); color: #10b981; border: 1px solid #10b981; }
+  .badge-inter { background: rgba(245,158,11,.1); color: #f59e0b; border: 1px solid #f59e0b; }
+  .badge-adv { background: rgba(239,68,68,.1); color: #f87171; border: 1px solid #ef4444; }
+  .badge-gap { background: rgba(0,212,255,.1); color: var(--accent); border: 1px solid var(--accent); }
+  .badge-pre { background: rgba(100,116,139,.08); color: var(--muted); border: 1px solid var(--border); }
+  .step-num { font-family: 'Space Mono', monospace; font-size: 16px; font-weight: 700; color: var(--accent); margin-right: 8px; }
+
+  .course-item { padding: 6px 8px; background: rgba(255,255,255,.03); border-radius: 4px; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .course-name { color: var(--text); font-size: 11px; }
+
+  /* NL Query */
+  .nl-textarea {
+    width: 100%; padding: 10px 12px; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); border-radius: 6px; font-size: 13px; font-family: inherit;
+    outline: none; resize: vertical; min-height: 80px;
+  }
+  .nl-textarea:focus { border-color: var(--accent); }
+  .nl-response { flex: 1; overflow-y: auto; white-space: pre-wrap; font-size: 13px; line-height: 1.6; color: var(--text); padding: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; margin-top: 10px; }
+  .intent-badge { font-family: 'Space Mono', monospace; font-size: 10px; padding: 3px 8px; background: rgba(124,58,237,.15); color: #a78bfa; border-radius: 4px; margin-bottom: 8px; display: inline-block; }
+  .loading { color: var(--muted); font-style: italic; }
+  .error-msg { color: #f87171; font-size: 12px; }
+
+  /* Graph canvas */
+  .graph-area { flex: 1; position: relative; overflow: hidden; }
+  #graph-svg { width: 100%; height: 100%; }
+
+  /* Legend */
+  .legend {
+    position: absolute; bottom: 20px; right: 20px; background: rgba(17,24,39,.9);
+    border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px;
+    backdrop-filter: blur(10px);
+  }
+  .legend-title { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; font-family: 'Space Mono', monospace; }
+  .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 11px; color: var(--text); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  /* Tooltip */
+  .tooltip {
+    position: absolute; background: rgba(17,24,39,.95); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 14px; font-size: 12px; pointer-events: none;
+    opacity: 0; transition: opacity .15s; max-width: 220px; backdrop-filter: blur(10px);
+    z-index: 200;
+  }
+  .tooltip-title { font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+  .tooltip-sub { color: var(--muted); font-size: 11px; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .api-notice { font-size: 11px; color: var(--warn); padding: 8px; background: rgba(245,158,11,.05); border: 1px solid rgba(245,158,11,.2); border-radius: 6px; margin-bottom: 10px; }
+
+  .summary-bar { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+  .summary-item { text-align: center; flex: 1; }
+  .summary-val { font-family: 'Space Mono', monospace; font-size: 20px; font-weight: 700; }
+  .summary-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .green { color: var(--accent3); }
+  .cyan { color: var(--accent); }
+  .red { color: #f87171; }
+
+  .sample-btn { font-size: 10px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; background: none; color: var(--muted); margin-right: 4px; margin-bottom: 4px; transition: all .15s; }
+  .sample-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .sample-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+
+<header>
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" style="flex-shrink:0">
+    <circle cx="12" cy="12" r="3" fill="var(--accent)"/>
+    <circle cx="4" cy="6" r="2" fill="var(--node-sector)" opacity=".8"/>
+    <circle cx="20" cy="6" r="2" fill="var(--node-track)" opacity=".8"/>
+    <circle cx="4" cy="18" r="2" fill="var(--node-role)" opacity=".8"/>
+    <circle cx="20" cy="18" r="2" fill="var(--node-course)" opacity=".8"/>
+    <line x1="12" y1="12" x2="4" y2="6" stroke="var(--border)" stroke-width="1.5"/>
+    <line x1="12" y1="12" x2="20" y2="6" stroke="var(--border)" stroke-width="1.5"/>
+    <line x1="12" y1="12" x2="4" y2="18" stroke="var(--border)" stroke-width="1.5"/>
+    <line x1="12" y1="12" x2="20" y2="18" stroke="var(--border)" stroke-width="1.5"/>
+  </svg>
+  <h1>SkillsFuture Graph</h1>
+  <div class="stats-bar" id="stats-bar">
+    <div class="stat"><div class="stat-val" id="s-nodes">—</div><div class="stat-lbl">Nodes</div></div>
+    <div class="stat"><div class="stat-val" id="s-edges">—</div><div class="stat-lbl">Edges</div></div>
+    <div class="stat"><div class="stat-val" id="s-skills">—</div><div class="stat-lbl">Skills</div></div>
+    <div class="stat"><div class="stat-val" id="s-roles">—</div><div class="stat-lbl">Roles</div></div>
+  </div>
+</header>
+
+<div class="main">
+  <div class="sidebar">
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('gap')">Gap Analysis</button>
+      <button class="tab" onclick="switchTab('path')">Learning Path</button>
+      <button class="tab" onclick="switchTab('nl')">NL Query</button>
+    </div>
+
+    <!-- Gap Analysis Panel -->
+    <div class="panel active" id="panel-gap">
+      <div class="field">
+        <label>Target Job Role</label>
+        <select id="gap-role"></select>
+      </div>
+      <div class="field">
+        <label>Your Current Skills <span style="color:var(--muted)">(select all that apply)</span></label>
+        <div class="skill-select-grid" id="gap-skills"></div>
+      </div>
+      <div class="field">
+        <label>Or load a sample learner</label>
+        <div id="gap-profiles"></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="runGap()">Analyse Gaps</button>
+        <button class="btn btn-secondary" onclick="clearGap()">Clear</button>
+      </div>
+      <div class="results" id="gap-results"></div>
+    </div>
+
+    <!-- Learning Path Panel -->
+    <div class="panel" id="panel-path">
+      <div class="field">
+        <label>Target Job Role</label>
+        <select id="path-role"></select>
+      </div>
+      <div class="field">
+        <label>Your Current Skills</label>
+        <div class="skill-select-grid" id="path-skills"></div>
+      </div>
+      <div class="field">
+        <label>Or load a sample learner</label>
+        <div id="path-profiles"></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="runPath()">Generate Path</button>
+        <button class="btn btn-secondary" onclick="clearPath()">Clear</button>
+      </div>
+      <div class="results" id="path-results"></div>
+    </div>
+
+    <!-- NL Query Panel -->
+    <div class="panel" id="panel-nl">
+      <div class="api-notice">
+        ⚡ Requires ANTHROPIC_API_KEY/COHERE_API_KEY set on the server.
+      </div>
+      <div class="field">
+        <label>Ask anything</label>
+        <textarea class="nl-textarea" id="nl-query" placeholder="What skills do I need to become a Data Scientist?"></textarea>
+      </div>
+      <div class="sample-label">Try a sample query:</div>
+      <div id="nl-samples"></div>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="runNL()">Ask</button>
+      </div>
+      <div id="nl-output" class="nl-response" style="display:none"></div>
+    </div>
+  </div>
+
+  <div class="graph-area">
+    <svg id="graph-svg"></svg>
+    <div class="tooltip" id="tooltip">
+      <div class="tooltip-title" id="tt-title"></div>
+      <div class="tooltip-sub" id="tt-sub"></div>
+    </div>
+    <div class="legend">
+      <div class="legend-title">Node Types</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--node-sector)"></div>Sector</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--node-track)"></div>Skill Track</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--node-skill)"></div>Skill</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--node-role)"></div>Job Role</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--node-course)"></div>Course</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';
+let allSkills = [], allRoles = [], allProfiles = [];
+let selectedGapSkills = new Set(), selectedPathSkills = new Set();
+
+const typeColor = {
+  'Sector': '#7c3aed', 'SkillTrack': '#2563eb', 'Skill': '#00d4ff',
+  'JobRole': '#10b981', 'Course': '#f59e0b'
+};
+const typeSize = {
+  'Sector': 12, 'SkillTrack': 9, 'Skill': 7, 'JobRole': 9, 'Course': 6
+};
+
+const SAMPLE_QUERIES = [
+  "What skills do I need to become a Data Scientist?",
+  "I know Python and SQL. What is the fastest path to becoming an AI Engineer?",
+  "Which Digital skills are most transferable to the Green economy?",
+  "I am a healthcare data analyst. What skill gaps do I have for a Sustainability Consultant role?",
+  "What SkillsFuture courses should I take to learn Machine Learning?"
+];
+
+async function init() {
+  const [stats, roles, profiles, graphData, skills] = await Promise.all([
+    fetch(`${API}/api/stats`).then(r=>r.json()),
+    fetch(`${API}/api/roles`).then(r=>r.json()),
+    fetch(`${API}/api/profiles`).then(r=>r.json()),
+    fetch(`${API}/api/graph`).then(r=>r.json()),
+    fetch(`${API}/api/graph`).then(r=>r.json()).then(g => g.nodes.filter(n=>n.type==='Skill'))
+  ]);
+
+  // Stats
+  document.getElementById('s-nodes').textContent = stats.nodes;
+  document.getElementById('s-edges').textContent = stats.edges;
+  document.getElementById('s-skills').textContent = stats.skills;
+  document.getElementById('s-roles').textContent = stats.job_roles;
+
+  allSkills = skills;
+  allRoles = roles;
+  allProfiles = profiles;
+
+  // Populate role dropdowns
+  ['gap-role','path-role'].forEach(id => {
+    const sel = document.getElementById(id);
+    roles.forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r.id; opt.textContent = `${r.name} (${r.seniority||''})`;
+      sel.appendChild(opt);
+    });
+  });
+
+  // Skill chips
+  buildSkillChips('gap-skills', selectedGapSkills);
+  buildSkillChips('path-skills', selectedPathSkills);
+
+  // Profile buttons
+  ['gap','path'].forEach(prefix => {
+    const container = document.getElementById(`${prefix}-profiles`);
+    profiles.forEach(p => {
+      const btn = document.createElement('button');
+      btn.className = 'sample-btn';
+      btn.textContent = p.name;
+      btn.onclick = () => loadProfile(prefix, p);
+      container.appendChild(btn);
+    });
+  });
+
+  // NL samples
+  const nlContainer = document.getElementById('nl-samples');
+  SAMPLE_QUERIES.forEach(q => {
+    const btn = document.createElement('button');
+    btn.className = 'sample-btn';
+    btn.textContent = q.length > 50 ? q.slice(0,48)+'…' : q;
+    btn.onclick = () => { document.getElementById('nl-query').value = q; };
+    nlContainer.appendChild(btn);
+  });
+
+  // D3 Graph
+  buildGraph(graphData);
+}
+
+function buildSkillChips(containerId, selectedSet) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = '';
+  allSkills.forEach(s => {
+    const chip = document.createElement('div');
+    chip.className = 'skill-chip' + (selectedSet.has(s.id) ? ' selected' : '');
+    chip.textContent = s.name;
+    chip.title = `${s.id} — ${s.difficulty||''} — ${s.economy||''}`;
+    chip.onclick = () => {
+      if (selectedSet.has(s.id)) selectedSet.delete(s.id);
+      else selectedSet.add(s.id);
+      chip.classList.toggle('selected');
+    };
+    container.appendChild(chip);
+  });
+}
+
+function loadProfile(prefix, profile) {
+  const roleSelect = document.getElementById(`${prefix}-role`);
+  roleSelect.value = profile.target_role;
+  const selectedSet = prefix === 'gap' ? selectedGapSkills : selectedPathSkills;
+  selectedSet.clear();
+  profile.current_skills.forEach(s => selectedSet.add(s));
+  buildSkillChips(`${prefix}-skills`, selectedSet);
+}
+
+function clearGap() { selectedGapSkills.clear(); buildSkillChips('gap-skills', selectedGapSkills); document.getElementById('gap-results').innerHTML = ''; }
+function clearPath() { selectedPathSkills.clear(); buildSkillChips('path-skills', selectedPathSkills); document.getElementById('path-results').innerHTML = ''; }
+
+function diffBadge(d) {
+  const map = {'Foundation':'badge-found','Intermediate':'badge-inter','Advanced':'badge-adv'};
+  return `<span class="badge ${map[d]||''}">${d||'?'}</span>`;
+}
+
+async function runGap() {
+  const role = document.getElementById('gap-role').value;
+  const skills = [...selectedGapSkills];
+  const el = document.getElementById('gap-results');
+  el.innerHTML = '<div class="loading">Analysing…</div>';
+  const res = await fetch(`${API}/api/gap`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current_skills:skills,target_role_id:role})}).then(r=>r.json());
+
+  let html = `<div class="summary-bar">
+    <div class="summary-item"><div class="summary-val cyan">${res.required_count}</div><div class="summary-lbl">Required</div></div>
+    <div class="summary-item"><div class="summary-val green">${res.have_count}</div><div class="summary-lbl">You Have</div></div>
+    <div class="summary-item"><div class="summary-val red">${res.gap_count}</div><div class="summary-lbl">Gaps</div></div>
+  </div>`;
+
+  if (res.gaps.length === 0) {
+    html += '<div class="result-card"><div class="result-title">✅ No gaps! You have all required skills.</div></div>';
+  } else {
+    res.gaps.forEach(g => {
+      const impBadge = g.importance === 'Core' ? '<span class="badge badge-core">Core</span>' : '<span class="badge badge-supp">Supporting</span>';
+      const courseHtml = g.courses.slice(0,2).map(c=>`<div class="course-item">📚 <span class="course-name">${c.name}</span> — ${c.provider||''} · ${c.duration_hours||'?'}h · ${c.mode||''}</div>`).join('');
+      html += `<div class="result-card">
+        <div class="result-title">${g.name}</div>
+        <div style="margin:4px 0">${impBadge}${diffBadge(g.difficulty)}</div>
+        ${courseHtml}
+      </div>`;
+    });
+  }
+  el.innerHTML = html;
+}
+
+async function runPath() {
+  const role = document.getElementById('path-role').value;
+  const skills = [...selectedPathSkills];
+  const el = document.getElementById('path-results');
+  el.innerHTML = '<div class="loading">Computing path…</div>';
+  const res = await fetch(`${API}/api/path`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current_skills:skills,target_role_id:role})}).then(r=>r.json());
+
+  let html = `<div class="summary-bar">
+    <div class="summary-item"><div class="summary-val cyan">${res.path_length}</div><div class="summary-lbl">Steps</div></div>
+    <div class="summary-item"><div class="summary-val green">${res.steps.filter(s=>!s.is_gap).length}</div><div class="summary-lbl">Prerequisites</div></div>
+    <div class="summary-item"><div class="summary-val red">${res.steps.filter(s=>s.is_gap).length}</div><div class="summary-lbl">New Skills</div></div>
+  </div>`;
+
+  if (res.path_length === 0) {
+    html += '<div class="result-card"><div class="result-title">✅ You already have the required skills!</div></div>';
+  } else {
+    res.steps.forEach(step => {
+      const typeBadge = step.is_gap ? '<span class="badge badge-gap">Gap</span>' : '<span class="badge badge-pre">Prereq</span>';
+      const courseHtml = step.courses.slice(0,1).map(c=>`<div class="course-item">📚 <span class="course-name">${c.name}</span> · ${c.duration_hours||'?'}h</div>`).join('');
+      html += `<div class="result-card">
+        <div style="display:flex;align-items:center;gap:6px">
+          <span class="step-num">${String(step.step).padStart(2,'0')}</span>
+          <div>
+            <div class="result-title">${step.name}</div>
+            <div style="margin-top:3px">${typeBadge}${diffBadge(step.difficulty)}</div>
+          </div>
+        </div>
+        ${courseHtml}
+      </div>`;
+    });
+  }
+  el.innerHTML = html;
+}
+
+async function runNL() {
+  const query = document.getElementById('nl-query').value.trim();
+  if (!query) return;
+  const output = document.getElementById('nl-output');
+  output.style.display = 'block';
+  output.innerHTML = '<span class="loading">Thinking…</span>';
+
+  try {
+    const res = await fetch(`${API}/api/ask`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query})}).then(r=>r.json());
+    if (res.error) {
+      output.innerHTML = `<span class="error-msg">❌ ${res.error}</span>`;
+    } else {
+      output.innerHTML = `<div class="intent-badge">Intent: ${res.intent?.intent||'unknown'}</div>\n${res.response}`;
+    }
+  } catch(e) {
+    output.innerHTML = `<span class="error-msg">❌ ${e.message}</span>`;
+  }
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    const names = ['gap','path','nl'];
+    t.classList.toggle('active', names[i] === name);
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById(`panel-${name}`).classList.add('active');
+}
+
+// ── D3 Force Graph ──────────────────────────────────────────────────────────
+
+function buildGraph(data) {
+  const svg = d3.select('#graph-svg');
+  const W = svg.node().parentElement.clientWidth;
+  const H = svg.node().parentElement.clientHeight;
+
+  svg.attr('viewBox', `0 0 ${W} ${H}`);
+
+  // Filter to a manageable subset: all sectors, tracks, roles, and a sample of skills/courses
+  const keepTypes = new Set(['Sector','SkillTrack','JobRole']);
+  const skillSample = data.nodes.filter(n=>n.type==='Skill').slice(0,20);
+  const courseSample = data.nodes.filter(n=>n.type==='Course').slice(0,10);
+  const keepIds = new Set([
+    ...data.nodes.filter(n=>keepTypes.has(n.type)).map(n=>n.id),
+    ...skillSample.map(n=>n.id),
+    ...courseSample.map(n=>n.id),
+  ]);
+
+  const nodes = data.nodes.filter(n=>keepIds.has(n.id));
+  const links = data.links.filter(l=>keepIds.has(l.source)&&keepIds.has(l.target));
+
+  const simulation = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(d=>d.id).distance(d => {
+      const relDist = {'HAS_TRACK':60,'CONTAINS':50,'REQUIRED_BY':80,'PREREQUISITE_OF':55,'TEACHES':70};
+      return relDist[d.rel] || 70;
+    }))
+    .force('charge', d3.forceManyBody().strength(-180))
+    .force('center', d3.forceCenter(W/2, H/2))
+    .force('collision', d3.forceCollide().radius(d => (typeSize[d.type]||7)+4));
+
+  const defs = svg.append('defs');
+  defs.append('marker').attr('id','arrow').attr('viewBox','0 -3 6 6').attr('refX',10).attr('refY',0).attr('markerWidth',6).attr('markerHeight',6).attr('orient','auto')
+    .append('path').attr('d','M0,-3L6,0L0,3').attr('fill','#1e2d45');
+
+  const g = svg.append('g');
+
+  svg.call(d3.zoom().scaleExtent([0.3,4]).on('zoom', e => g.attr('transform', e.transform)));
+
+  const link = g.append('g').selectAll('line').data(links).join('line')
+    .attr('stroke', '#1e2d45').attr('stroke-width', 1).attr('marker-end','url(#arrow)').attr('opacity', 0.6);
+
+  const node = g.append('g').selectAll('circle').data(nodes).join('circle')
+    .attr('r', d => typeSize[d.type]||7)
+    .attr('fill', d => typeColor[d.type]||'#64748b')
+    .attr('opacity', 0.85)
+    .attr('stroke', '#0a0e17').attr('stroke-width', 1.5)
+    .style('cursor','pointer')
+    .call(d3.drag()
+      .on('start', (e,d) => { if(!e.active) simulation.alphaTarget(0.3).restart(); d.fx=d.x; d.fy=d.y; })
+      .on('drag',  (e,d) => { d.fx=e.x; d.fy=e.y; })
+      .on('end',   (e,d) => { if(!e.active) simulation.alphaTarget(0); d.fx=null; d.fy=null; }));
+
+  const tooltip = document.getElementById('tooltip');
+  node
+    .on('mouseover', (e, d) => {
+      document.getElementById('tt-title').textContent = d.name;
+      document.getElementById('tt-sub').textContent = [d.type, d.difficulty, d.economy, d.seniority].filter(Boolean).join(' · ');
+      tooltip.style.opacity = '1';
+    })
+    .on('mousemove', e => {
+      tooltip.style.left = (e.offsetX + 14)+'px';
+      tooltip.style.top  = (e.offsetY - 14)+'px';
+    })
+    .on('mouseout', () => { tooltip.style.opacity = '0'; });
+
+  simulation.on('tick', () => {
+    link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+    node.attr('cx',d=>d.x).attr('cy',d=>d.y);
+  });
+}
+
+init();
+</script>
+</body>
+</html>

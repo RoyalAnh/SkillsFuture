@@ -1,0 +1,5 @@
+.env
+.pytest_cache
+docs/AI_Engineer_Take_Home_Assignment_Final.pdf
+venv
+__pycache__
