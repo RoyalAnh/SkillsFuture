@@ -512,6 +512,8 @@ function buildGraph(data) {
     }))
     .force('charge', d3.forceManyBody().strength(-180))
     .force('center', d3.forceCenter(W/2, H/2))
+    .force('x', d3.forceX(W/2).strength(0.06))
+    .force('y', d3.forceY(H/2).strength(0.09))
     .force('collision', d3.forceCollide().radius(d => (typeSize[d.type]||7)+4));
 
   const defs = svg.append('defs');
